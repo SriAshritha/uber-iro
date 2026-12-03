@@ -1,0 +1,71 @@
+{
+  "bbox": {
+    "min_lat": 13.053156676778915,
+    "min_lng": 80.24048088299574,
+    "max_lat": 13.112332801342104,
+    "max_lng": 80.30086744676079
+  },
+  "predictor": {
+    "weather_acc": 0.44,
+    "count_mae": 4.904547964614659,
+    "count_rmse": 10.932827534796527,
+    "count_r2": 0.9080350649188491,
+    "road_acc": 0.6351,
+    "nn_val_acc": 0.8676666666666667,
+    "nn_val_f1": 0.8017746903768028,
+    "hmm_lambda": 0.0,
+    "hmm_acc_lambda_0.0": 0.8683602771362586,
+    "hmm_acc_lambda_0.25": 0.8553695150115473,
+    "hmm_acc_lambda_0.5": 0.8498845265588915,
+    "hmm_acc_lambda_0.75": 0.8469976905311778,
+    "hmm_acc_lambda_1.0": 0.8403579676674365
+  },
+  "benchmark": {
+    "dijkstra": {
+      "mean_min": 9.49,
+      "p95_min": 23.46,
+      "mean_reward": -1.0518
+    },
+    "greedy_expected": {
+      "mean_min": 9.16,
+      "p95_min": 20.85,
+      "mean_reward": -0.9859
+    },
+    "iro_dqn": {
+      "mean_min": 8.99,
+      "p95_min": 20.31,
+      "mean_reward": -0.9582
+    },
+    "oracle": {
+      "mean_min": 8.66,
+      "p95_min": 17.99,
+      "mean_reward": -0.8826
+    },
+    "dqn_vs_dijkstra_mean_saving_min_CI95": [
+      0.19,
+      0.81
+    ],
+    "dqn_vs_dijkstra_p95_saving_min_CI95": [
+      0.03,
+      8.2
+    ],
+    "dqn_vs_greedy_mean_saving_min_CI95": [
+      -0.04,
+      0.45
+    ],
+    "dqn_vs_greedy_p95_saving_min_CI95": [
+      -1.64,
+      3.44
+    ],
+    "share_routes_changed_by_dqn": 0.153,
+    "p95_eta_coverage": 0.91,
+    "eta_mae_min": 1.36,
+    "segment_state_acc_nn_only": 0.8657,
+    "segment_state_acc_with_hmm": 0.8657,
+    "n_trips": 300
+  },
+  "graph": "synthetic",
+  "n_nodes": 196,
+  "n_edges": 686,
+  "trained_on": "simulated traffic"
+}

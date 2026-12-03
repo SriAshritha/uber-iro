@@ -1,0 +1,14 @@
+numpy
+pandas
+scipy
+networkx
+scikit-learn
+xgboost
+catboost
+torch
+joblib
+fastapi
+uvicorn
+pydantic
+# only needed if you build the road graph from OpenStreetMap:
+osmnx
