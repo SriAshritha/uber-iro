@@ -1,6 +1,7 @@
 import React from 'react'
 import VehicleIcon from './VehicleIcon'
 import RideSummary from './RideSummary'
+import StatusSteps from './StatusSteps'
 
 const WaitingForDriver = (props) => {
   const captain = props.ride?.captain
@@ -11,6 +12,10 @@ const WaitingForDriver = (props) => {
         props.setWaitingForDriver(false)
       }}><i className="text-3xl text-gray-200 ri-arrow-down-wide-line"></i></h5>
 
+      <StatusSteps current={2} />
+      <div className='bg-green-100 text-green-800 rounded-lg p-3 mb-4'>
+        <h3 className='font-semibold'>Booked! {captain?.fullname?.firstname ? `${captain.fullname.firstname} is` : 'Your captain is'} on the way to your pick-up</h3>
+      </div>
       <div className='flex items-center justify-between'>
         <VehicleIcon type={props.ride?.vehicleType} className='text-5xl' />
         <div className='text-right'>
@@ -23,7 +28,7 @@ const WaitingForDriver = (props) => {
       </div>
 
       <div className='flex gap-2 justify-between flex-col items-center'>
-        <RideSummary pickup={props.ride?.pickup} destination={props.ride?.destination} fare={props.ride?.fare} />
+        <RideSummary pickup={props.ride?.pickup} destination={props.ride?.destination} fare={props.ride?.fare} payment={props.ride?.paymentMethod} />
         <button onClick={props.cancelRide}
           className='w-full mt-2 bg-red-600 text-white font-semibold p-2 rounded-lg'>Cancel ride</button>
       </div>

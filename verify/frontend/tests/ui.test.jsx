@@ -58,8 +58,60 @@ describe('user app', () => {
 
     // choose UberGo, confirm; nobody is online -> the user is told
     await user.click(screen.getByText('UberGo'))
+    for (const m of [ 'Cash', 'UPI', 'Card', 'Wallet' ]) expect(screen.getByRole('button', { name: m })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'UPI' }))
+    expect(screen.getAllByText('UPI').length).toBeGreaterThan(1) // selector + summary row
     await user.click(screen.getByRole('button', { name: 'Confirm' }))
-    expect(await screen.findByText('No drivers are available nearby right now', {}, { timeout: 8000 })).toBeTruthy()
+    expect(await screen.findByText(/No captain is online/, {}, { timeout: 8000 })).toBeTruthy()
+    expect(screen.getByText('No drivers available')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+
+  it('shows every stage of a booking: searching -> booked -> in ride -> completed', async () => {
+    const user = userEvent.setup()
+    const u = await axios.post(`${API}/users/register`, { fullname: { firstname: 'Nia', lastname: 'Bose' }, email: `nia${uniq}@test.com`, password: 'secret123' })
+    localStorage.setItem('user-token', u.data.token)
+    // a captain (API client + socket) that is online
+    const c = await axios.post(`${API}/captains/register`, {
+      fullname: { firstname: 'Omar', lastname: 'Ali' }, email: `omar${uniq}@test.com`, password: 'secret123',
+      vehicle: { color: 'blue', plate: 'TN02AA0001', capacity: 4, vehicleType: 'car' } })
+    const cAuth = { headers: { Authorization: `Bearer ${c.data.token}` } }
+    const cSock = io(API)
+    await new Promise((res) => cSock.on('connect', res))
+    cSock.emit('join', { userType: 'captain', userId: c.data.captain._id })
+    cSock.emit('update-location-captain', { userId: c.data.captain._id, location: null })
+    const newRide = new Promise((res) => cSock.once('new-ride', res))
+
+    renderApp('/home')
+    await screen.findByText('Find a trip')
+    await sleep(2500)
+    await user.type(screen.getByPlaceholderText('Add a pick-up location'), 'Chennai Central')
+    await user.click(await screen.findByText('Chennai Central railway station', {}, { timeout: 5000 }))
+    await user.type(screen.getByPlaceholderText('Enter your destination'), 'Chidambaram Stadium')
+    await user.click(await screen.findByText('MA Chidambaram Stadium, Chepauk', {}, { timeout: 5000 }))
+    await user.click(screen.getByRole('button', { name: 'Find Trip' }))
+    await waitFor(() => expect(screen.getAllByText(/^₹\d+$/).length).toBeGreaterThanOrEqual(3), { timeout: 8000 })
+    await user.click(screen.getByText('UberGo'))
+    await user.click(screen.getByRole('button', { name: 'Card' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    expect(await screen.findByText('Looking for a Driver')).toBeTruthy()
+    expect(screen.getByText('Searching for nearby drivers...')).toBeTruthy()
+
+    const ride = await newRide
+    const accepted = await axios.post(`${API}/rides/confirm`, { rideId: ride._id }, cAuth)
+    expect(await screen.findByText(/Booked! Omar is on the way/, {}, { timeout: 8000 })).toBeTruthy()
+    expect(screen.getAllByText(accepted.data.otp).length).toBeGreaterThan(0)
+
+    await axios.get(`${API}/rides/start-ride`, { ...cAuth, params: { rideId: ride._id, otp: accepted.data.otp } })
+    expect(await screen.findByText(/Ride in progress/, {}, { timeout: 8000 })).toBeTruthy()
+    expect(screen.getAllByText('Card').length).toBeGreaterThan(0)
+
+    await axios.post(`${API}/rides/end-ride`, { rideId: ride._id }, cAuth)
+    expect(await screen.findByText('Ride completed', {}, { timeout: 8000 })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Back to home' }))
+    expect(await screen.findByText('Find a trip')).toBeTruthy()
+    cSock.close()
   })
 
   it('validates empty trip input', async () => {

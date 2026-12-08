@@ -8,7 +8,7 @@
 const axios = require('axios');
 const captainModel = require('../models/captain.model');
 
-const IRO_URL = process.env.IRO_URL || 'http://localhost:8001';
+const IRO_URL = process.env.IRO_URL || 'http://localhost:8000';
 const NOMINATIM = process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org';
 const PHOTON = process.env.PHOTON_URL || 'https://photon.komoot.io';
 const UA = process.env.GEOCODER_USER_AGENT || 'uber-clone-iro/1.0 (set-your-email@example.com)';
@@ -60,7 +60,7 @@ async function getCoverage() {
     coverage = data.bbox; // { min_lat, min_lng, max_lat, max_lng }
     return coverage;
   } catch (e) {
-    throw httpError(`Routing service (IRO) is not reachable at ${IRO_URL}. Start it with: uvicorn app.main:app --port 8001`, 503);
+    throw httpError(`Routing service (IRO) is not reachable at ${IRO_URL}. Start it with: uvicorn app.main:app --port 8000`, 503);
   }
 }
 const isInside = (bb, ltd, lng) => ltd >= bb.min_lat && ltd <= bb.max_lat && lng >= bb.min_lng && lng <= bb.max_lng;
@@ -216,6 +216,24 @@ function haversineKm(a, b) {
 module.exports.haversineKm = haversineKm;
 
 /** Online captains (have a socket) within radiusKm of the point, optionally of one vehicle type. */
+/** Why nobody can take a ride: used to give the passenger an actionable message. */
+module.exports.explainNoCaptains = async (ltd, lng, radiusKm, vehicleType) => {
+  const label = { moto: 'Moto', car: 'Car', auto: 'Auto' }[ vehicleType ] || vehicleType;
+  const online = await captainModel.find({ socketId: { $exists: true, $ne: null } });
+  if (!online.length) {
+    return 'No captain is online. Log in on the captain page (/captain-login) and keep that tab open.';
+  }
+  const sameType = online.filter((c) => c.vehicle?.vehicleType === vehicleType);
+  if (!sameType.length) {
+    const types = [ ...new Set(online.map((c) => c.vehicle?.vehicleType)) ].join(', ');
+    return `No ${label} captain is online (online now: ${types}). Choose another vehicle or log in a ${label} captain.`;
+  }
+  const withLocation = sameType.filter((c) => c.location?.ltd != null && c.location?.lng != null);
+  if (!withLocation.length) return `The ${label} captain has not shared a location yet. Wait a few seconds and try again.`;
+  const nearest = Math.min(...withLocation.map((c) => haversineKm({ ltd, lng }, c.location)));
+  return `The nearest ${label} captain is ${nearest.toFixed(1)} km away (limit ${radiusKm} km).`;
+};
+
 module.exports.getCaptainsInTheRadius = async (ltd, lng, radiusKm, vehicleType) => {
   const filter = { socketId: { $exists: true, $ne: null }, 'location.ltd': { $ne: null }, 'location.lng': { $ne: null } };
   if (vehicleType) filter[ 'vehicle.vehicleType' ] = vehicleType;

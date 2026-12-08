@@ -18,7 +18,7 @@ const RidePopUp = (props) => {
                 <h5 className='text-lg font-semibold'>{props.ride?.distance ? `${(props.ride.distance / 1000).toFixed(1)} KM` : ''}</h5>
             </div>
             <div className='flex gap-2 justify-between flex-col items-center'>
-                <RideSummary pickup={props.ride?.pickup} destination={props.ride?.destination} fare={props.ride?.fare} />
+                <RideSummary pickup={props.ride?.pickup} destination={props.ride?.destination} fare={props.ride?.fare} payment={props.ride?.paymentMethod} />
                 <div className='mt-5 w-full '>
                     <button onClick={() => {
                         props.confirmRide()

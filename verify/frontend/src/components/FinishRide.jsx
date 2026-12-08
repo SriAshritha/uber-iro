@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import axios from 'axios'
 import { useNavigate } from 'react-router-dom'
-import RideSummary from './RideSummary'
+import RideSummary, { PAYMENT_METHODS } from './RideSummary'
 import { API, authHeaders, errorMessage } from '../utils/auth'
 
 const FinishRide = (props) => {
@@ -32,9 +32,10 @@ const FinishRide = (props) => {
                 <h5 className='text-lg font-semibold'>{props.ride?.distance ? `${(props.ride.distance / 1000).toFixed(1)} KM` : ''}</h5>
             </div>
             <div className='flex gap-2 justify-between flex-col items-center'>
-                <RideSummary pickup={props.ride?.pickup} destination={props.ride?.destination} fare={props.ride?.fare} />
+                <RideSummary pickup={props.ride?.pickup} destination={props.ride?.destination} fare={props.ride?.fare} payment={props.ride?.paymentMethod} />
 
                 <div className='mt-10 w-full'>
+                    <p className='text-sm text-gray-600 mb-2'>Collect ₹{props.ride?.fare} ({PAYMENT_METHODS[ props.ride?.paymentMethod ]?.label || 'Cash'}) from the passenger.</p>
                     {error && <p className='text-red-600 text-sm'>{error}</p>}
                     <button
                         onClick={endRide}

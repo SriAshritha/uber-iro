@@ -134,7 +134,9 @@ const connect = () => new Promise((res) => { const s = io(BASE); s.on('connect',
   const unavailable = waitFor(userSock, 'ride-unavailable');
   r = await api.post('/rides/create', { pickup, destination: dest, vehicleType: 'auto' }, auth(userToken));
   check('ride created even with no auto captain', r.status === 201);
-  check('user gets ride-unavailable when no captain of that type is online', !!(await unavailable));
+  const un = await unavailable;
+  check('user gets ride-unavailable when no captain of that type is online', !!un);
+  check('...with a reason that names the vehicle type and the types that are online', /Auto captain is online/.test(un?.message || '') && /moto/.test(un.message), un?.message);
 
   r = await api.post('/rides/create', { pickup, destination: dest, vehicleType: 'auto', paymentMethod: 'bitcoin' }, auth(userToken));
   check('invalid payment method 400', r.status === 400);

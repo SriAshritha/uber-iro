@@ -1,9 +1,11 @@
-import React, { useContext, useEffect } from 'react'
+import React, { useContext, useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { SocketContext } from '../context/SocketContext'
 import LiveTracking from '../components/LiveTracking'
 import VehicleIcon from '../components/VehicleIcon'
 import RideSummary from '../components/RideSummary'
+import { PAYMENT_METHODS } from '../components/RideSummary'
+import StatusSteps from '../components/StatusSteps'
 import useRoute from '../hooks/useRoute'
 
 const Riding = () => {
@@ -12,9 +14,10 @@ const Riding = () => {
     const { socket } = useContext(SocketContext)
     const navigate = useNavigate()
     const route = useRoute(ride?.pickup, ride?.destination, 'user')
+    const [ completed, setCompleted ] = useState(false)
 
     useEffect(() => {
-        const onEnded = () => navigate('/home')
+        const onEnded = () => setCompleted(true)
         socket.on('ride-ended', onEnded)
         return () => socket.off('ride-ended', onEnded)
     }, [ socket, navigate ])
@@ -30,6 +33,16 @@ const Riding = () => {
                 <LiveTracking route={route} />
             </div>
             <div className='h-1/2 p-4 overflow-y-auto'>
+                <StatusSteps current={completed ? 4 : 3} />
+                {completed ? (
+                    <div className='bg-green-100 text-green-800 rounded-lg p-4 mb-4 text-center'>
+                        <h3 className='text-xl font-semibold'>Ride completed</h3>
+                        <p className='text-sm'>Pay ₹{ride.fare} to the captain ({PAYMENT_METHODS[ ride.paymentMethod ]?.label || 'Cash'}).</p>
+                        <button onClick={() => navigate('/home')} className='mt-3 w-full bg-black text-white font-semibold p-2 rounded-lg'>Back to home</button>
+                    </div>
+                ) : (
+                    <p className='bg-blue-50 text-blue-800 rounded-lg p-2 mb-3 text-center text-sm font-medium'>Ride in progress - on the way to your destination</p>
+                )}
                 <div className='flex items-center justify-between'>
                     <VehicleIcon type={ride.vehicleType} className='text-5xl' />
                     <div className='text-right'>
@@ -40,9 +53,9 @@ const Riding = () => {
                 </div>
 
                 <div className='flex gap-2 justify-between flex-col items-center'>
-                    <RideSummary destination={ride.destination} fare={ride.fare} showPickup={false} />
+                    <RideSummary destination={ride.destination} fare={ride.fare} payment={ride.paymentMethod} showPickup={false} />
                 </div>
-                <p className='text-center text-sm text-gray-600 mt-3'>Pay the captain in cash at the end of the ride.</p>
+                <p className='text-center text-sm text-gray-600 mt-3'>{PAYMENT_METHODS[ ride.paymentMethod ]?.hint || PAYMENT_METHODS.cash.hint}.</p>
             </div>
         </div>
     )

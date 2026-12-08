@@ -24,7 +24,8 @@ async function notifyCaptains(ride, user) {
 
     if (!captains.length) {
         await rideModel.updateOne({ _id: ride._id }, { status: 'cancelled' });
-        sendMessageToSocketId(user.socketId, { event: 'ride-unavailable', data: { rideId: ride._id, message: 'No drivers are available nearby right now' } });
+        const message = await mapService.explainNoCaptains(pickupCoordinates.ltd, pickupCoordinates.lng, radius, ride.vehicleType);
+        sendMessageToSocketId(user.socketId, { event: 'ride-unavailable', data: { rideId: ride._id, message } });
         return 0;
     }
 
