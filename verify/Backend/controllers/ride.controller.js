@@ -36,11 +36,11 @@ async function notifyCaptains(ride, user) {
 module.exports.createRide = async (req, res) => {
     if (invalid(req, res)) return;
 
-    const { pickup, destination, vehicleType } = req.body;
+    const { pickup, destination, vehicleType, paymentMethod } = req.body;
 
     let ride;
     try {
-        ride = await rideService.createRide({ user: req.user._id, pickup, destination, vehicleType });
+        ride = await rideService.createRide({ user: req.user._id, pickup, destination, vehicleType, paymentMethod });
     } catch (err) {
         return fail(res, err);
     }

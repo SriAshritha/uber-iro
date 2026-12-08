@@ -1,4 +1,4 @@
-/* End-to-end test of the whole ride flow. Needs MongoDB, the backend on :3000 and IRO on :8001
+/* End-to-end test of the whole ride flow. Needs MongoDB, the backend on :3000 and IRO on :8000
    (see dev-tools/run-e2e.sh, which starts mock versions of everything). */
 const axios = require('axios');
 const { io } = require('socket.io-client');
@@ -87,6 +87,7 @@ const connect = () => new Promise((res) => { const s = io(BASE); s.on('connect',
   r = await api.post('/rides/create', { pickup, destination: dest, vehicleType: 'car' }, auth(userToken));
   check('create ride 201 + otp for the user', r.status === 201 && /^\d{6}$/.test(r.data.otp) && r.data.fare === fare.car, JSON.stringify(r.data));
   const ride = r.data;
+  check('payment defaults to cash', ride.paymentMethod === 'cash');
   const newRide = await gotNew;
   check('car captain receives new-ride', !!newRide && newRide._id === ride._id);
   check('new-ride does not leak the otp', newRide && newRide.otp === undefined);
@@ -119,8 +120,9 @@ const connect = () => new Promise((res) => { const s = io(BASE); s.on('connect',
 
   console.log('cancel + no drivers');
   const gotNew2 = waitFor(c2Sock, 'new-ride');
-  r = await api.post('/rides/create', { pickup, destination: dest, vehicleType: 'moto' }, auth(userToken));
+  r = await api.post('/rides/create', { pickup, destination: dest, vehicleType: 'moto', paymentMethod: 'upi' }, auth(userToken));
   const ride2 = r.data;
+  check('UPI payment stored on the ride', ride2.paymentMethod === 'upi');
   check('moto captain receives the moto ride', !!(await gotNew2));
   const cancelled = waitFor(c2Sock, 'ride-cancelled');
   r = await api.post('/rides/confirm', { rideId: ride2._id }, auth(cap2.token));
@@ -134,6 +136,8 @@ const connect = () => new Promise((res) => { const s = io(BASE); s.on('connect',
   check('ride created even with no auto captain', r.status === 201);
   check('user gets ride-unavailable when no captain of that type is online', !!(await unavailable));
 
+  r = await api.post('/rides/create', { pickup, destination: dest, vehicleType: 'auto', paymentMethod: 'bitcoin' }, auth(userToken));
+  check('invalid payment method 400', r.status === 400);
   r = await api.post('/rides/create', { pickup, destination: dest, vehicleType: 'plane' }, auth(userToken));
   check('invalid vehicle type 400', r.status === 400);
 

@@ -23,6 +23,11 @@ const rideSchema = new mongoose.Schema({
         type: String,
         enum: [ 'auto', 'car', 'moto' ],
     },
+    paymentMethod: {
+        type: String,
+        enum: [ 'cash', 'upi', 'card', 'wallet' ],
+        default: 'cash',
+    },
     fare: {
         type: Number,
         required: true,

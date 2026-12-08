@@ -29,7 +29,7 @@ module.exports.getFare = getFare;
 
 const getOtp = (digits) => crypto.randomInt(10 ** (digits - 1), 10 ** digits).toString();
 
-module.exports.createRide = async ({ user, pickup, destination, vehicleType }) => {
+module.exports.createRide = async ({ user, pickup, destination, vehicleType, paymentMethod = 'cash' }) => {
     if (!user || !pickup || !destination || !vehicleType) {
         throw httpError('All fields are required', 400);
     }
@@ -40,6 +40,7 @@ module.exports.createRide = async ({ user, pickup, destination, vehicleType }) =
         pickup,
         destination,
         vehicleType,
+        paymentMethod,
         otp: getOtp(6),
         fare: fare[ vehicleType ],
         distance: distanceTime.distance.value,
