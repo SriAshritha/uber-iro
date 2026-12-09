@@ -1,4 +1,4 @@
-"""Tiny stand-ins for IRO (:8001) and the geocoder (:8100) so the app can be exercised without torch / internet.
+"""Tiny stand-ins for IRO (:8000) and the geocoder (:8100) so the app can be exercised without torch / internet.
    python dev-tools/mock_services.py          (used by Backend/tests/e2e.test.js)"""
 import json, math, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -11,6 +11,8 @@ PLACES = {
     "Egmore railway station": (13.0732, 80.2609),
     "Anna Salai, Teynampet": (13.0600, 80.2650),
     "Royapettah": (13.0540, 80.2640),
+    "Mylapore tank, Kapaleeshwarar": (13.0600, 80.2700),
+    "Triplicane High Road": (13.0585, 80.2760),
 }
 
 def hav(a, b):
@@ -63,7 +65,7 @@ class Geo(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
 
 if __name__ == "__main__":
-    for port, h in ((8001, IRO), (8100, Geo)):
+    for port, h in ((8000, IRO), (8100, Geo)):
         threading.Thread(target=HTTPServer(("127.0.0.1", port), h).serve_forever, daemon=True).start()
-    print("mock IRO :8001, mock geocoder :8100", flush=True)
+    print("mock IRO :8000, mock geocoder :8100", flush=True)
     threading.Event().wait()

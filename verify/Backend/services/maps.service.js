@@ -6,12 +6,11 @@
  * Results are cached and Nominatim calls are rate limited (its usage policy: max 1 request/second).
  */
 const axios = require('axios');
-const captainModel = require('../models/captain.model');
 
 const IRO_URL = process.env.IRO_URL || 'http://localhost:8000';
 const NOMINATIM = process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org';
 const PHOTON = process.env.PHOTON_URL || 'https://photon.komoot.io';
-const UA = process.env.GEOCODER_USER_AGENT || 'uber-clone-iro/1.0 (set-your-email@example.com)';
+const UA = process.env.GEOCODER_USER_AGENT || 'leaklens/1.0 (set-your-email@example.com)';
 
 const httpError = (message, status) => Object.assign(new Error(message), { status });
 
@@ -157,6 +156,8 @@ module.exports.getAutoCompleteSuggestions = async (input) => {
 // accepts "address string" | { ltd, lng } | { lat, lng }
 async function toLatLng(p) {
   if (typeof p === 'string') {
+    const m = p.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/); // "lat,lng"
+    if (m) return { lat: parseFloat(m[ 1 ]), lng: parseFloat(m[ 2 ]) };
     const c = await module.exports.getAddressCoordinate(p);
     return { lat: c.ltd, lng: c.lng };
   }
@@ -205,7 +206,7 @@ module.exports.getDistanceTime = async (origin, destination, opts = {}) => {
   };
 };
 
-// ------------------------------------------------------------ captains nearby
+// ------------------------------------------------------------------ distance
 const toRad = (d) => (d * Math.PI) / 180;
 function haversineKm(a, b) {
   const dLat = toRad(b.ltd - a.ltd);
@@ -214,29 +215,3 @@ function haversineKm(a, b) {
   return 2 * 6371 * Math.asin(Math.sqrt(x));
 }
 module.exports.haversineKm = haversineKm;
-
-/** Online captains (have a socket) within radiusKm of the point, optionally of one vehicle type. */
-/** Why nobody can take a ride: used to give the passenger an actionable message. */
-module.exports.explainNoCaptains = async (ltd, lng, radiusKm, vehicleType) => {
-  const label = { moto: 'Moto', car: 'Car', auto: 'Auto' }[ vehicleType ] || vehicleType;
-  const online = await captainModel.find({ socketId: { $exists: true, $ne: null } });
-  if (!online.length) {
-    return 'No captain is online. Log in on the captain page (/captain-login) and keep that tab open.';
-  }
-  const sameType = online.filter((c) => c.vehicle?.vehicleType === vehicleType);
-  if (!sameType.length) {
-    const types = [ ...new Set(online.map((c) => c.vehicle?.vehicleType)) ].join(', ');
-    return `No ${label} captain is online (online now: ${types}). Choose another vehicle or log in a ${label} captain.`;
-  }
-  const withLocation = sameType.filter((c) => c.location?.ltd != null && c.location?.lng != null);
-  if (!withLocation.length) return `The ${label} captain has not shared a location yet. Wait a few seconds and try again.`;
-  const nearest = Math.min(...withLocation.map((c) => haversineKm({ ltd, lng }, c.location)));
-  return `The nearest ${label} captain is ${nearest.toFixed(1)} km away (limit ${radiusKm} km).`;
-};
-
-module.exports.getCaptainsInTheRadius = async (ltd, lng, radiusKm, vehicleType) => {
-  const filter = { socketId: { $exists: true, $ne: null }, 'location.ltd': { $ne: null }, 'location.lng': { $ne: null } };
-  if (vehicleType) filter[ 'vehicle.vehicleType' ] = vehicleType;
-  const captains = await captainModel.find(filter);
-  return captains.filter((c) => haversineKm({ ltd, lng }, c.location) <= radiusKm);
-};

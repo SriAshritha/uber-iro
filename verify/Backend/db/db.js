@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 async function connectToDb() {
-    const uri = process.env.DB_CONNECT || 'mongodb://127.0.0.1:27017/uber-video';
+    const uri = process.env.DB_CONNECT || 'mongodb://127.0.0.1:27017/leaklens';
     try {
         await mongoose.connect(uri, { serverSelectionTimeoutMS: 8000 });
         console.log('Connected to DB');

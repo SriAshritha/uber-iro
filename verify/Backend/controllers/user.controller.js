@@ -10,7 +10,7 @@ module.exports.registerUser = async (req, res) => {
         return res.status(400).json({ errors: errors.array(), message: errors.array()[ 0 ].msg });
     }
 
-    const { fullname, password } = req.body;
+    const { fullname, password, phone } = req.body;
     const email = req.body.email.toLowerCase().trim();
 
     if (await userModel.findOne({ email })) {
@@ -23,6 +23,7 @@ module.exports.registerUser = async (req, res) => {
         firstname: fullname.firstname,
         lastname: fullname.lastname,
         email,
+        phone: phone || undefined,
         password: hashedPassword
     });
 

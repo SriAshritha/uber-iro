@@ -1,28 +1,37 @@
 const socketIo = require('socket.io');
 const userModel = require('./models/user.model');
-const captainModel = require('./models/captain.model');
+const plumberModel = require('./models/plumber.model');
+const jobModel = require('./models/job.model');
 const mapService = require('./services/maps.service');
+const simulation = require('./services/simulation.service');
 
 let io;
 
-// Where to store a captain's position. The bundled IRO model covers a simulated area only, so a captain whose
-// real GPS is elsewhere (or missing) is placed at the centre of that area when CAPTAIN_LOCATION_FALLBACK=center.
-async function resolveCaptainLocation(loc) {
+// Spread plumbers that use the demo fallback around the centre of the covered area (0.2 - 1.5 km), deterministic per plumber
+function spawnPoint(center, id) {
+    const h = parseInt(String(id).slice(-6), 16) || 1;
+    const angle = ((h % 360) * Math.PI) / 180;
+    const r = 0.002 + (((h >> 3) % 100) / 100) * 0.012; // degrees
+    return { ltd: center.ltd + r * Math.sin(angle), lng: center.lng + r * Math.cos(angle) };
+}
+
+// Where to store a plumber's position. The bundled IRO model covers a simulated area only, so a plumber whose real
+// GPS is elsewhere (or missing) is placed inside that area when PLUMBER_LOCATION_FALLBACK=center.
+async function resolvePlumberLocation(loc, plumberId) {
     const valid = loc && Number.isFinite(Number(loc.ltd)) && Number.isFinite(Number(loc.lng));
-    const point = valid ? { ltd: Number(loc.ltd), lng: Number(loc.lng) } : null;
-    if ((process.env.CAPTAIN_LOCATION_FALLBACK || 'center') !== 'center') return point;
+    const point = valid ? { ltd: Number(loc.ltd), lng: Number(loc.lng), simulated: false } : null;
+    if ((process.env.PLUMBER_LOCATION_FALLBACK || 'center') !== 'center') return point;
     try {
         if (point && await mapService.isInsideCoverage(point.ltd, point.lng)) return point;
-        return await mapService.getCoverageCenter();
+        const center = await mapService.getCoverageCenter();
+        return { ...spawnPoint(center, plumberId), simulated: true };
     } catch (e) {
         return point; // IRO not reachable yet: keep whatever we have
     }
 }
 
 function initializeSocket(server) {
-    io = socketIo(server, {
-        cors: { origin: '*', methods: [ 'GET', 'POST' ] }
-    });
+    io = socketIo(server, { cors: { origin: '*', methods: [ 'GET', 'POST' ] } });
 
     io.on('connection', (socket) => {
         console.log(`Client connected: ${socket.id}`);
@@ -34,42 +43,43 @@ function initializeSocket(server) {
         };
 
         socket.on('join', inOrder(async (data) => {
-            try {
-                const { userId, userType } = data || {};
-                if (!userId) return;
-
-                if (userType === 'user') {
-                    await userModel.updateOne({ _id: userId }, { socketId: socket.id });
-                } else if (userType === 'captain') {
-                    await captainModel.updateOne({ _id: userId }, { socketId: socket.id });
-                    // a captain without any position yet is placed at the fallback location (atomic: never
-                    // overwrites a position that arrived in the meantime)
-                    const location = await resolveCaptainLocation(null);
-                    if (location) {
-                        await captainModel.updateOne({ _id: userId, 'location.ltd': { $exists: false } }, { location });
-                    }
+            const { userId, userType } = data || {};
+            if (!userId) return;
+            if (userType === 'user') {
+                await userModel.updateOne({ _id: userId }, { socketId: socket.id });
+            } else if (userType === 'plumber') {
+                await plumberModel.updateOne({ _id: userId }, { socketId: socket.id });
+                // a plumber without any position yet gets the fallback one (atomic: never overwrites a newer position)
+                const location = await resolvePlumberLocation(null, userId);
+                if (location) {
+                    await plumberModel.updateOne({ _id: userId, 'location.ltd': { $exists: false } }, { location });
                 }
-            } catch (err) {
-                console.error('join failed', err.message);
+                const p = await plumberModel.findById(userId).select('location');
+                if (p?.location?.ltd != null) socket.emit('location-updated', { ltd: p.location.ltd, lng: p.location.lng });
             }
         }));
 
-        socket.on('update-location-captain', inOrder(async (data) => {
-            try {
-                const { userId, location } = data || {};
-                if (!userId) return;
-                const resolved = await resolveCaptainLocation(location);
-                if (!resolved) return socket.emit('error', { message: 'Invalid location data' });
-                await captainModel.updateOne({ _id: userId }, { location: resolved });
-            } catch (err) {
-                console.error('update-location-captain failed', err.message);
+        socket.on('update-location-plumber', inOrder(async (data) => {
+            const { userId, location } = data || {};
+            if (!userId) return;
+            if (simulation.isSimulating(userId)) return; // the demo movement is authoritative
+            const resolved = await resolvePlumberLocation(location, userId);
+            if (!resolved) return socket.emit('error', { message: 'Invalid location data' });
+            await plumberModel.updateOne({ _id: userId }, { location: resolved });
+            socket.emit('location-updated', { ltd: resolved.ltd, lng: resolved.lng });
+
+            // live tracking: tell the customer while the plumber is on the way
+            const job = await jobModel.findOne({ plumber: userId, status: { $in: [ 'accepted', 'arrived' ] } }).select('user');
+            if (job) {
+                const u = await userModel.findById(job.user).select('socketId');
+                sendMessageToSocketId(u?.socketId, { event: 'plumber-location', data: { jobId: job._id, ltd: resolved.ltd, lng: resolved.lng } });
             }
         }));
 
         socket.on('disconnect', async () => {
             console.log(`Client disconnected: ${socket.id}`);
             try {
-                await captainModel.updateMany({ socketId: socket.id }, { $unset: { socketId: 1 } });
+                await plumberModel.updateMany({ socketId: socket.id }, { $unset: { socketId: 1 } });
                 await userModel.updateMany({ socketId: socket.id }, { $unset: { socketId: 1 } });
             } catch (err) { /* ignore */ }
         });

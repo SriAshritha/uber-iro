@@ -1,116 +1,99 @@
-# Uber clone with IRO routing (no Google Maps)
+# LeakLens - fix it fair
 
-Four parts run together:
+Plumbing help with a transparent price.
+
+1. **Report + price:** the customer describes the problem. LeakLens returns the probable cause, how serious it is, what the plumber
+   will do, the parts and a clear **base price** (customer pays base + 5 % platform fee; the plumber keeps base - 10 %).
+2. **Find + book:** the job opens to every verified plumber nearby, like a ride request. The first plumber to accept is booked, is
+   **tracked live** on the map, arrives, starts with the customer's OTP, finishes, gets paid (cash / UPI / card / wallet) and is rated.
 
 | Part | Folder | Port |
 |---|---|---|
-| IRO routing service (Python / FastAPI) | `iro-service` | 8001 |
-| Backend (Node / Express / Socket.io) | `Backend` | 3000 |
+| IRO routing service (Python / FastAPI): distance, ETA, route, live tracking | `iro-service` | 8000 |
+| Backend (Node / Express / Socket.io / MongoDB) | `Backend` | 3000 |
 | Frontend (React / Vite / Leaflet) | `frontend` | 5173 |
 | MongoDB | `docker-compose.yml` or your own | 27017 |
 
 ## 1. One-time setup
 
 ```bash
-# MongoDB (pick one)
-docker compose up -d                       # easiest
-#   or install MongoDB yourself / use Atlas and edit Backend/.env -> DB_CONNECT
+docker compose up -d                       # MongoDB (or use your own and edit Backend/.env -> DB_CONNECT)
 
-# IRO service
 cd iro-service
 python -m venv .venv
 source .venv/bin/activate                  # Windows: .venv\Scripts\activate
-pip install -r requirements.txt            # torch is large; the CPU build is enough
+pip install -r requirements.txt
 
-# Backend and frontend
 cd ../Backend  && npm install
 cd ../frontend && npm install
 ```
+`Backend/.env` and `frontend/.env` are included with working defaults. If your IRO service runs on another port
+(e.g. 8001) set `IRO_URL` in `Backend/.env`. Change `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` for anything that is not a local test.
 
-`Backend/.env` and `frontend/.env` are already included with working defaults
-(copies are in `.env.example`). Put your own e-mail in `GEOCODER_USER_AGENT` (OpenStreetMap's usage policy asks for it)
-and change `JWT_SECRET` for anything that is not a local test.
-
-## 2. Start (4 terminals)
+## 2. Start
 
 ```bash
-# 1  IRO service (about 15 s to load the models)
-cd iro-service && source .venv/bin/activate && uvicorn app.main:app --port 8001
-#    check: curl localhost:8001/health   ->   {"status":"ok","agent_loaded":true}
-
-# 2  backend
+cd iro-service && source .venv/bin/activate && uvicorn app.main:app --port 8000     # check: localhost:8000/health
 cd Backend && npm start
-
-# 3  frontend
-cd frontend && npm run dev                 # open http://localhost:5173
+cd frontend && npm run dev                                                          # http://localhost:5173
 ```
 
-The predictor uses both `artifacts/predictor.joblib` and
-`artifacts/predictor.xgb.json`; keep both files together when copying or deploying
-the artifacts. Retraining writes both files.
+## 3. Try the whole flow (4 browser tabs, one browser is enough)
 
-(MongoDB is the 4th: `docker compose up -d`.)
+1. **Admin** `/admin-login` (default `admin@leaklens.in` / `admin123`).
+2. **Plumber** `/plumber-signup`: fill the form and upload an ID document and a trade proof. The plumber page shows
+   *Verification pending*. In the admin tab approve him; the plumber tab turns *Verified - online* by itself.
+   (Unverified plumbers never receive jobs and are not counted as "nearby".)
+3. **Customer** `/signup`, then on the home screen describe a problem, e.g. `Water is dripping from the ceiling`
+   (or tap an example chip / pick a common problem). Type an address **inside the covered area** (the bundled demo model covers
+   central Chennai, e.g. `Chennai Central`, `Egmore railway station`) and pick a suggestion: you see
+   *"N verified plumbers available nearby - nearest about X min away"* and the plumbers on the map.
+4. **Get estimate**: report + price breakdown. Choose a payment method, **Book a plumber**.
+5. **Plumber tab:** the offer pops up with distance and what he earns. **Accept**. The customer sees *Booked*, the plumber's name,
+   rating, call button, the OTP, and the plumber **moving on the map** towards the address.
+6. Plumber: **I've arrived**, enter the customer's OTP, **Start job**, **Complete job**. Customer: receipt, rating.
+   If nobody accepts within 2 minutes, or nobody is online, the customer is told why and can try again.
 
-## 3. Try the whole flow
-
-You need a passenger and a captain at the same time. Use two browser windows/tabs (user and captain sessions are
-stored separately, so one browser is enough), or two browsers.
-
-1. **Captain window:** open `/captain-signup`, register (vehicle type Car / Auto / Moto), you land on the captain home
-   map. Leave this tab open: it is now "online".
-2. **User window:** open `/signup`, register. Type a pick-up and a destination **inside the covered area**
-   (the bundled demo model covers central Chennai around 13.08 N, 80.27 E, about 6 km wide), e.g.
-   `Chennai Central` -> `Chidambaram Stadium`. Pick a suggestion, press **Find Trip**.
-3. The fares come from IRO's distance and ETA; the route is drawn on the map, coloured by predicted congestion
-   (green / amber / red). Choose a vehicle and **Confirm**.
-4. **Captain window:** the *New Ride Available* card pops up. **Accept**, then enter the 6-digit OTP the passenger
-   sees, **Confirm** -> ride starts on both sides. **Complete Ride -> Finish Ride** ends it; the passenger returns home.
-5. The passenger can **Cancel ride** while searching or waiting. If no captain of that vehicle type is online
-   nearby the passenger is told so.
-
-Ride requests only reach captains of the chosen vehicle type who are online and within `CAPTAIN_RADIUS_KM`.
-The bundled model covers a *simulated* city, so a captain's real GPS is usually outside it; with
-`CAPTAIN_LOCATION_FALLBACK=center` (default) such captains are placed at the centre of the covered area so the demo works.
-After you train IRO on your real city (below) set it to `off`.
-
-## 4. Real roads for your own city
+The demo model covers a *simulated* area, so a plumber's real GPS is usually outside it. With `PLUMBER_LOCATION_FALLBACK=center`
+(default) such plumbers are placed around the centre of the covered area and, after accepting, move along the route to the customer
+(demo of live tracking). A plumber whose GPS is inside the covered area uses the real position and is not simulated.
+Set it to `off` after training IRO for your real city:
 
 ```bash
-cd iro-service && source .venv/bin/activate
-python -u -m app.train --graph osm --lat <LAT> --lng <LNG> --dist 4000 --dqn-steps 10000   # needs internet
+cd iro-service && python -u -m app.train --graph osm --lat <LAT> --lng <LNG> --dist 4000 --dqn-steps 10000
 ```
-Addresses outside the covered area are rejected. Traffic is still simulated (no real traffic feed), so ETAs reflect the
-simulator. To retrain the demo city: `python -u -m app.train --graph synthetic`.
+
+## 4. Where things are
+
+- **Hard-coded problems, prices and test descriptions:** `Backend/data/issues.catalog.js` (17 problems with keywords, cause, steps, parts,
+  labour hours; `PRICING` at the top; 24 `SAMPLES`). The camera scan is not built yet: `services/diagnosis.service.js` is where a
+  photo model / LLM would plug in later (same input description, same report shape).
+- **Commission:** `CUSTOMER_FEE_PCT` and `PLUMBER_COMMISSION_PCT` in `Backend/.env`; `services/pricing.service.js`.
+  The admin page shows gross value and LeakLens's commission. Payments are recorded (method, paid flag) but no money moves yet.
+- **Verification:** `controllers/plumber.controller.js` (upload), `controllers/admin.controller.js` (review). Documents are stored in
+  `Backend/uploads` and only an admin can download them.
+- **Jobs / live tracking:** `controllers/job.controller.js`, `socket.js`, `services/simulation.service.js`.
+
+### API (all JSON, `Authorization: Bearer <token>`)
+
+| | |
+|---|---|
+| Customer | `POST /users/register` `POST /users/login` `GET /users/profile` `GET /users/logout` |
+| Plumber | `POST /plumbers/register` (multipart) `POST /plumbers/login` `GET /plumbers/profile` `GET /plumbers/stats` `GET /plumbers/logout` |
+| Diagnosis | `POST /diagnosis` `GET /diagnosis/issues` `GET /diagnosis/samples` |
+| Nearby | `GET /plumbers/nearby?address=` (customer), `GET /maps/coverage`, `GET /maps/get-suggestions` |
+| Jobs | `POST /jobs/create` `POST /jobs/accept` `POST /jobs/arrived` `GET /jobs/start?jobId&otp` `POST /jobs/complete` `POST /jobs/cancel` `POST /jobs/rate` `GET /jobs/active` `GET /jobs/:id` |
+| Admin | `POST /admin/login` `GET /admin/plumbers?status=` `GET /admin/plumbers/:id/document/:kind` `POST /admin/plumbers/:id/approve` `POST /admin/plumbers/:id/reject` `GET /admin/stats` |
+| Socket events | to customer: `job-accepted` `plumber-location` `plumber-arrived` `job-started` `job-completed` `job-unavailable`; to plumber: `new-job` `job-withdrawn` `job-cancelled` `verification-updated` `location-updated` |
 
 ## 5. Tests
 
 ```bash
 # MongoDB must be running. These start mock IRO/geocoder + backend themselves.
-./dev-tools/run-e2e.sh        # 44 API + socket checks of the complete ride flow
-./dev-tools/run-ui-test.sh    # renders the real React screens (sign up, search, fares, captain accept/OTP/finish)
+./dev-tools/run-e2e.sh        # 87 API + socket checks: verification, diagnosis, nearby, booking, tracking, commission, cancel, expiry
+./dev-tools/run-ui-test.sh    # 8 UI tests: estimate + booking, every job stage, plumber sign-up/offer/accept/OTP/complete, admin
 ```
 They use `dev-tools/mock_services.py` (stand-ins for IRO and the geocoder), so they need neither torch nor internet.
 
-## What was fixed compared with the first version
-
-Backend
-- `socket.io` and `express-async-errors` were missing from `package.json`; there was no `start` script.
-- `require('../models/blackListToken.model')` did not match the file name `blacklistToken.model.js` (crash on Linux/macOS/Docker).
-- Async errors (e.g. validation failures) used to hang the request; now every error returns JSON with a message.
-- Vehicle type mismatch: captain signup sent `moto`, the captain model only allowed `motorcycle` (registration failed). `moto` is now used everywhere (`motorcycle` is still accepted).
-- Captains were found with a `$geoWithin` query that treated latitude as longitude; replaced by a haversine check. Only online captains of the requested vehicle type are notified.
-- A ride is accepted atomically (a second captain gets 409), only the accepting captain can start it, wrong OTPs are rejected, `start-ride` returns the updated ride.
-- New: ride cancellation (`POST /rides/cancel`), `ride-cancelled` / `ride-unavailable` events, stale socket ids are cleared on disconnect and logout.
-- Geocoding: Photon first, Nominatim fallback, caching, and a 1 request/second limit for Nominatim; choosing a suggestion needs no second geocoding call.
-- Auth: Authorization header wins over the cookie; a token of the wrong account type or of a deleted account is rejected; login e-mails are case-insensitive; last names of any length are accepted.
-- Map routes are available to captains as well as users; `/maps/get-route` errors map to 404 / 422 / 503 with readable messages (e.g. "IRO is not reachable").
-- The stray `s` after the catch block in `endRide` and the unused `userId` were removed.
-
-Frontend
-- Socket listeners were registered on every render (events fired many times); now registered once and removed on unmount, and re-join after a reconnect.
-- Logout used the undefined `VITE_API_URL` and a different token key; the captain "logout" button just linked back to the home page; the user had no logout button at all.
-- User and captain tokens now use separate storage keys so both can be logged in in one browser.
-- No error messages anywhere (failed login/sign-up/fare/ride looked like nothing happened); now shown. Search requests are debounced (the free geocoder rate-limits fast typing).
-- Accepting a ride opened the OTP screen even if accepting failed; the OTP "Cancel" button submitted the form; the waiting panel called a non-function (`waitingForDriver(false)`).
-- Captain screens did not clear their location interval; the captain map was a hot-linked GIF, now the live Leaflet map. Both riding screens now draw the trip route.
-- Hot-linked images (logos, car photos) replaced with local icons so the UI does not break offline.
+## Not built yet (by design)
+Camera / photo diagnosis, real payment gateway, customer job history page, plumber-initiated cancellation, price changes during a job.

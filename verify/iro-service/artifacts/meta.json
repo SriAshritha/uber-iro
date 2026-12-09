@@ -9,60 +9,60 @@
     "weather_acc": 0.44,
     "count_mae": 4.904547964614659,
     "count_rmse": 10.932827534796527,
-    "count_r2": 0.9080350649188491,
+    "count_r2": 0.908035064918849,
     "road_acc": 0.6351,
-    "nn_val_acc": 0.8676666666666667,
-    "nn_val_f1": 0.8017746903768028,
+    "nn_val_acc": 0.86775,
+    "nn_val_f1": 0.8049433470870273,
     "hmm_lambda": 0.0,
-    "hmm_acc_lambda_0.0": 0.8683602771362586,
-    "hmm_acc_lambda_0.25": 0.8553695150115473,
-    "hmm_acc_lambda_0.5": 0.8498845265588915,
-    "hmm_acc_lambda_0.75": 0.8469976905311778,
-    "hmm_acc_lambda_1.0": 0.8403579676674365
+    "hmm_acc_lambda_0.0": 0.8672055427251733,
+    "hmm_acc_lambda_0.25": 0.8568129330254042,
+    "hmm_acc_lambda_0.5": 0.8507505773672055,
+    "hmm_acc_lambda_0.75": 0.8449769053117783,
+    "hmm_acc_lambda_1.0": 0.8418013856812933
   },
   "benchmark": {
     "dijkstra": {
-      "mean_min": 9.49,
-      "p95_min": 23.46,
-      "mean_reward": -1.0518
+      "mean_min": 9.28,
+      "p95_min": 22.25,
+      "mean_reward": -1.0222
     },
     "greedy_expected": {
-      "mean_min": 9.16,
-      "p95_min": 20.85,
-      "mean_reward": -0.9859
+      "mean_min": 9.1,
+      "p95_min": 19.86,
+      "mean_reward": -0.98
     },
     "iro_dqn": {
-      "mean_min": 8.99,
-      "p95_min": 20.31,
-      "mean_reward": -0.9582
+      "mean_min": 8.91,
+      "p95_min": 18.29,
+      "mean_reward": -0.9109
     },
     "oracle": {
-      "mean_min": 8.66,
-      "p95_min": 17.99,
-      "mean_reward": -0.8826
+      "mean_min": 8.5,
+      "p95_min": 16.45,
+      "mean_reward": -0.8383
     },
     "dqn_vs_dijkstra_mean_saving_min_CI95": [
       0.19,
-      0.81
+      0.53
     ],
     "dqn_vs_dijkstra_p95_saving_min_CI95": [
-      0.03,
-      8.2
+      0.58,
+      6.04
     ],
     "dqn_vs_greedy_mean_saving_min_CI95": [
-      -0.04,
-      0.45
+      0.05,
+      0.33
     ],
     "dqn_vs_greedy_p95_saving_min_CI95": [
-      -1.64,
-      3.44
+      -0.55,
+      3.3
     ],
-    "share_routes_changed_by_dqn": 0.153,
-    "p95_eta_coverage": 0.91,
-    "eta_mae_min": 1.36,
-    "segment_state_acc_nn_only": 0.8657,
-    "segment_state_acc_with_hmm": 0.8657,
-    "n_trips": 300
+    "share_routes_changed_by_dqn": 0.331,
+    "p95_eta_coverage": 0.911,
+    "eta_mae_min": 1.23,
+    "segment_state_acc_nn_only": 0.8684,
+    "segment_state_acc_with_hmm": 0.8684,
+    "n_trips": 800
   },
   "graph": "synthetic",
   "n_nodes": 196,

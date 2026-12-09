@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const userModel = require('../models/user.model');
-const captainModel = require('../models/captain.model');
+const plumberModel = require('../models/plumber.model');
 const blacklistTokenModel = require('../models/blacklistToken.model');
 
 // the Authorization header wins over the cookie so two accounts in one browser do not mix
@@ -17,32 +17,40 @@ async function verify(req) {
     }
 }
 
+const unauthorized = (res) => res.status(401).json({ message: 'Unauthorized' });
+
 module.exports.getToken = getToken;
 
 module.exports.authUser = async (req, res, next) => {
     const decoded = await verify(req);
-    const user = decoded && await userModel.findById(decoded._id);
-    if (!user) return res.status(401).json({ message: 'Unauthorized' });
+    const user = decoded && !decoded.admin && await userModel.findById(decoded._id);
+    if (!user) return unauthorized(res);
     req.user = user;
     next();
 };
 
-module.exports.authCaptain = async (req, res, next) => {
+module.exports.authPlumber = async (req, res, next) => {
     const decoded = await verify(req);
-    const captain = decoded && await captainModel.findById(decoded._id);
-    if (!captain) return res.status(401).json({ message: 'Unauthorized' });
-    req.captain = captain;
+    const plumber = decoded && !decoded.admin && await plumberModel.findById(decoded._id);
+    if (!plumber) return unauthorized(res);
+    req.plumber = plumber;
     next();
 };
 
-// either a logged-in user or a logged-in captain (used for the map routes both apps need)
+// either a logged-in customer or a logged-in plumber
 module.exports.authAny = async (req, res, next) => {
     const decoded = await verify(req);
-    if (decoded) {
+    if (decoded && !decoded.admin) {
         const user = await userModel.findById(decoded._id);
         if (user) { req.user = user; return next(); }
-        const captain = await captainModel.findById(decoded._id);
-        if (captain) { req.captain = captain; return next(); }
+        const plumber = await plumberModel.findById(decoded._id);
+        if (plumber) { req.plumber = plumber; return next(); }
     }
-    return res.status(401).json({ message: 'Unauthorized' });
+    return unauthorized(res);
+};
+
+module.exports.authAdmin = async (req, res, next) => {
+    const decoded = await verify(req);
+    if (!decoded || decoded.admin !== true) return unauthorized(res);
+    next();
 };

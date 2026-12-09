@@ -1,87 +1,44 @@
-import React, { useState, useContext } from 'react'
-import { Link } from 'react-router-dom'
-import { UserDataContext } from '../context/UserContext'
-import { useNavigate } from 'react-router-dom'
+import React, { useContext, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import axios from 'axios'
-import Logo from '../components/Logo'
+import { UserDataContext } from '../context/UserContext'
+import AuthLayout, { ErrorText, Field, SubmitButton } from '../components/AuthLayout'
 import { API, errorMessage, setToken } from '../utils/auth'
 
 const UserLogin = () => {
-  const [ email, setEmail ] = useState('')
-  const [ password, setPassword ] = useState('')
-  const [ error, setError ] = useState('')
-  const [ loading, setLoading ] = useState(false)
+    const [ email, setEmail ] = useState('')
+    const [ password, setPassword ] = useState('')
+    const [ error, setError ] = useState('')
+    const [ loading, setLoading ] = useState(false)
+    const { setUser } = useContext(UserDataContext)
+    const navigate = useNavigate()
 
-  const { user, setUser } = useContext(UserDataContext)
-  const navigate = useNavigate()
-
-
-
-  const submitHandler = async (e) => {
-    e.preventDefault()
-    setError('')
-    setLoading(true)
-    try {
-      const response = await axios.post(`${API}/users/login`, { email, password })
-      setUser(response.data.user)
-      setToken('user', response.data.token)
-      navigate('/home')
-    } catch (err) {
-      setError(errorMessage(err, 'Login failed'))
-      setLoading(false)
+    const submit = async (e) => {
+        e.preventDefault()
+        setError(''); setLoading(true)
+        try {
+            const r = await axios.post(`${API}/users/login`, { email, password })
+            setUser(r.data.user)
+            setToken('user', r.data.token)
+            navigate('/home')
+        } catch (err) {
+            setError(errorMessage(err, 'Login failed'))
+            setLoading(false)
+        }
     }
-  }
 
-  return (
-    <div className='p-7 h-screen flex flex-col justify-between'>
-      <div>
-        <Logo className='text-4xl block mb-10' />
-
-        <form onSubmit={(e) => {
-          submitHandler(e)
-        }}>
-          <h3 className='text-lg font-medium mb-2'>What's your email</h3>
-          <input
-            required
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value)
-            }}
-            className='bg-[#eeeeee] mb-7 rounded-lg px-4 py-2 border w-full text-lg placeholder:text-base'
-            type="email"
-            placeholder='email@example.com'
-          />
-
-          <h3 className='text-lg font-medium mb-2'>Enter Password</h3>
-
-          <input
-            className='bg-[#eeeeee] mb-7 rounded-lg px-4 py-2 border w-full text-lg placeholder:text-base'
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value)
-            }}
-            required type="password"
-            placeholder='password'
-          />
-
-          {error && <p className='text-red-600 text-sm mb-3'>{error}</p>}
-
-          <button
-            disabled={loading}
-            className='bg-[#111] text-white font-semibold mb-3 rounded-lg px-4 py-2 w-full text-lg placeholder:text-base disabled:opacity-60'
-          >{loading ? 'Logging in...' : 'Login'}</button>
-
-        </form>
-        <p className='text-center'>New here? <Link to='/signup' className='text-blue-600'>Create new Account</Link></p>
-      </div>
-      <div>
-        <Link
-          to='/captain-login'
-          className='bg-[#10b461] flex items-center justify-center text-white font-semibold mb-5 rounded-lg px-4 py-2 w-full text-lg placeholder:text-base'
-        >Sign in as Captain</Link>
-      </div>
-    </div>
-  )
+    return (
+        <AuthLayout title='Welcome back' subtitle='Log in to book a verified plumber.'
+            footer={<>New here? <Link to='/signup' className='text-sky-700 font-medium'>Create an account</Link><br />
+                Are you a plumber? <Link to='/plumber-login' className='text-sky-700 font-medium'>Plumber login</Link></>}>
+            <form onSubmit={submit}>
+                <Field label='Email' required type='email' placeholder='email@example.com' value={email} onChange={(e) => setEmail(e.target.value)} />
+                <Field label='Password' required type='password' placeholder='password' value={password} onChange={(e) => setPassword(e.target.value)} />
+                <ErrorText>{error}</ErrorText>
+                <SubmitButton loading={loading} loadingText='Logging in...'>Login</SubmitButton>
+            </form>
+        </AuthLayout>
+    )
 }
 
 export default UserLogin

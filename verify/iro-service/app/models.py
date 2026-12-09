@@ -12,6 +12,7 @@ from sklearn.cluster import KMeans
 from sklearn.metrics import accuracy_score, f1_score, mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import GroupKFold
 from xgboost import XGBRegressor
+from xgboost.core import Booster, XGBoostError
 
 from .graph import RoadGraph
 from .hmm import TrafficHMM
@@ -214,7 +215,17 @@ class TrafficPredictor:
     @classmethod
     def load(cls, g, path):
         xgb_path = os.path.splitext(path)[0] + ".xgb.json"
-        d = joblib.load(path)
+        try:
+            d = joblib.load(path)
+        except XGBoostError:
+            if not os.path.exists(xgb_path):
+                raise
+            original_setstate = Booster.__setstate__
+            try:
+                Booster.__setstate__ = lambda self, state: None
+                d = joblib.load(path)
+            finally:
+                Booster.__setstate__ = original_setstate
         o = cls(g)
         if os.path.exists(xgb_path):
             o.xgb = _xgb()

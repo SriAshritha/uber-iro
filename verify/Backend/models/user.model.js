@@ -28,6 +28,11 @@ const userSchema = new mongoose.Schema({
         required: true,
         select: false,
     },
+    phone: {
+        type: String,
+        trim: true,
+        match: [ /^[6-9]\d{9}$/, 'Enter a valid 10-digit mobile number' ],
+    },
     socketId: {
         type: String,
     },

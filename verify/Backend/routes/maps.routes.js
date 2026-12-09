@@ -30,4 +30,6 @@ router.get('/get-route',
     mapController.getRoute
 )
 
+router.get('/coverage', authMiddleware.authAny, mapController.getCoverage)
+
 module.exports = router;

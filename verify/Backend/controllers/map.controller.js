@@ -51,3 +51,13 @@ module.exports.getRoute = async (req, res) => {
         fail(res, err);
     }
 };
+
+// bounding box + centre of the area the routing model covers (the frontend centres its maps there)
+module.exports.getCoverage = async (req, res) => {
+    try {
+        const bbox = await mapService.getCoverage();
+        res.status(200).json({ bbox, center: { ltd: (bbox.min_lat + bbox.max_lat) / 2, lng: (bbox.min_lng + bbox.max_lng) / 2 } });
+    } catch (err) {
+        fail(res, err);
+    }
+};
