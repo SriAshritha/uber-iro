@@ -104,6 +104,26 @@ describe('customer', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
   })
 
+  it('can use the demo location, and reports an address that does not exist before showing a price', async () => {
+    const user = userEvent.setup()
+    const c = await makeCustomer('Ira')
+    localStorage.setItem('user-token', c.token)
+    renderApp('/home')
+    await screen.findByText("What's the problem?")
+    await user.type(screen.getByPlaceholderText(/e\.g\. Water is dripping/), 'Tap is dripping in the kitchen')
+    await user.type(screen.getByPlaceholderText('Where is the problem? (address)'), 'zzzzzz qqqqq nowhere')
+    expect(await screen.findByText(/No matching place in the service area/, {}, { timeout: 5000 })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Get estimate' }))
+    expect(await screen.findByText(/Address not found inside the service area/, {}, { timeout: 5000 })).toBeTruthy()
+    expect(screen.queryByText('Probable cause')).toBeNull()
+
+    await user.click(await screen.findByRole('button', { name: /Use a demo location/ }, { timeout: 5000 }))
+    expect(screen.getByPlaceholderText('Where is the problem? (address)').value).toMatch(/^13\.\d+,80\.\d+$/)
+    await user.click(screen.getByRole('button', { name: 'Get estimate' }))
+    expect(await screen.findByText('Probable cause', {}, { timeout: 8000 })).toBeTruthy()
+    expect(screen.getByText('Leaking / dripping tap')).toBeTruthy()
+  })
+
   it('shows nearby plumbers, then every stage of a booking: searching -> booked -> arrived -> work -> done -> rating', async () => {
     const user = userEvent.setup()
     const plumber = await makePlumber('Ravi', 1)

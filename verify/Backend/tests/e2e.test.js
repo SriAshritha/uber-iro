@@ -150,6 +150,16 @@ function plumberForm(n, over = {}, withFiles = true) {
   check('nearby has positions, distance and ETA', r.data.plumbers.every((p) => p.ltd && p.distanceKm >= 0 && p.etaMin >= 1) && r.data.nearest.etaMin >= 1);
   check('nearby leaks no personal data', r.data.plumbers.every((p) => !p.email && !p.phone && !p.fullname));
 
+  r = await api.get('/maps/get-coordinates', { ...auth(userToken), params: { address: '13.0700,80.2700' } });
+  check('plain coordinates are accepted as an address', r.status === 200 && Math.abs(r.data.ltd - 13.07) < 1e-6 && Math.abs(r.data.lng - 80.27) < 1e-6, JSON.stringify(r.data));
+  r = await api.get('/maps/get-coordinates', { ...auth(userToken), params: { address: '15.8281,78.0373' } });
+  check('coordinates outside the service area -> 404 with a clear message', r.status === 404 && /outside the service area/.test(r.data.message), JSON.stringify(r.data));
+  r = await api.get('/plumbers/nearby', { ...auth(userToken), params: { address: '13.0700,80.2700' } });
+  check('nearby plumbers work for a coordinate address', r.status === 200 && r.data.count === 2, JSON.stringify(r.data));
+  const { addressVariants } = require('../services/maps.service');
+  check('"Chennai Central railway station" is also searched as "Chennai Central"', addressVariants('Chennai Central railway station').includes('Chennai Central'));
+  check('a trailing city name alone is never used as a fallback', !addressVariants('Some Lane, Chennai').includes('Chennai'));
+
   console.log('booking flow');
   const newJob1 = waitFor(sock[ 1 ], 'new-job'), newJob2 = waitFor(sock[ 2 ], 'new-job'), newJob3 = waitFor(sock[ 3 ], 'new-job', 1500);
   r = await api.post('/jobs/create', { address, description: 'Pipe burst in the bathroom, water gushing, urgent', paymentMethod: 'upi' }, auth(userToken));

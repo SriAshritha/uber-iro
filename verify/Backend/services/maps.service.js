@@ -97,6 +97,26 @@ async function nominatimSearch(q, bb, limit) {
   }));
 }
 
+// Words that people add but OpenStreetMap often does not have in the name ("Chennai Central railway station" is
+// stored under a longer official name, "Chennai Central" is an alternative name).
+const GENERIC = /\b(railway station|railway junction|railway|junction|station|bus stand|bus stop|bus terminus|terminus|metro|airport|hospital|stadium)\b/gi;
+const COORDS = /^\s*(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/;   // "13.0827,80.2707"
+
+/** Different ways to phrase the same place, most specific first (used when the typed text finds nothing). */
+function addressVariants(address) {
+  const raw = String(address).trim();
+  const parts = raw.split(',').map((x) => x.trim()).filter(Boolean);
+  const first = parts[ 0 ] || raw;
+  const out = [ raw ];
+  const stripped = first.replace(GENERIC, ' ').replace(/\s+/g, ' ').trim();
+  if (stripped.length >= 3 && stripped.toLowerCase() !== first.toLowerCase()) out.push(stripped);
+  const words = first.split(/\s+/);
+  if (words.length > 2 && !/\d/.test(first)) out.push(words.slice(0, 2).join(' '));   // not for house numbers
+  for (let i = 1; i < Math.min(parts.length - 1, 3); i++) out.push(parts.slice(i).join(', ')); // never just "Chennai"
+  return [ ...new Set(out.map((v) => v.trim()).filter((v) => v.length >= 3)) ].slice(0, 5);
+}
+module.exports.addressVariants = addressVariants;
+
 module.exports.getAddressCoordinate = async (address) => {
   if (!address || !String(address).trim()) throw httpError('Address is required', 400);
   const key = norm(address);
@@ -104,27 +124,31 @@ module.exports.getAddressCoordinate = async (address) => {
   if (cached) return cached;
 
   const bb = await getCoverage();
-  const attempts = [
-    () => photonSearch(address, bb, 1),
-    () => nominatimSearch(address, bb, 1),
-  ];
-  // "Some Place, Street, Area, City": also try with the leading parts removed
-  const parts = String(address).split(',').map((x) => x.trim()).filter(Boolean);
-  for (let i = 1; i < Math.min(parts.length, 3); i++) {
-    const shorter = parts.slice(i).join(', ');
-    attempts.push(() => photonSearch(shorter, bb, 1), () => nominatimSearch(shorter, bb, 1));
+
+  // plain coordinates always work (handy for testing): "13.0827,80.2707"
+  const m = String(address).match(COORDS);
+  if (m) {
+    const c = { ltd: parseFloat(m[ 1 ]), lng: parseFloat(m[ 2 ]) };
+    if (!isInside(bb, c.ltd, c.lng)) throw httpError('These coordinates are outside the service area', 404);
+    coordCache.set(key, c);
+    return c;
   }
-  for (const attempt of attempts) {
-    try {
-      const r = await attempt();
-      if (r.length) {
-        const c = { ltd: r[ 0 ].ltd, lng: r[ 0 ].lng };
-        coordCache.set(key, c);
-        return c;
+
+  for (const variant of addressVariants(address)) {
+    for (const [ name, search ] of [ [ 'Photon', photonSearch ], [ 'Nominatim', nominatimSearch ] ]) {
+      try {
+        const r = await search(variant, bb, 1);
+        if (r.length) {
+          const c = { ltd: r[ 0 ].ltd, lng: r[ 0 ].lng };
+          coordCache.set(key, c);
+          return c;
+        }
+      } catch (e) {
+        console.warn(`[geocode] ${name} failed for "${variant}": ${e.response?.status || ''} ${e.message}`);
       }
-    } catch (e) { /* try the next provider */ }
+    }
   }
-  throw httpError('Address not found inside the service area', 404);
+  throw httpError('Address not found inside the service area. Pick one of the suggestions, or type coordinates like 13.0827,80.2707.', 404);
 };
 
 module.exports.getAutoCompleteSuggestions = async (input) => {
@@ -135,10 +159,14 @@ module.exports.getAutoCompleteSuggestions = async (input) => {
 
   const bb = await getCoverage();
   let results = [];
-  try {
-    results = await photonSearch(input, bb, 6);
-  } catch (e) {
-    try { results = await nominatimSearch(input, bb, 6); } catch (e2) { results = []; }
+  for (const variant of addressVariants(input).slice(0, 3)) {
+    for (const [ name, search ] of [ [ 'Photon', photonSearch ], [ 'Nominatim', nominatimSearch ] ]) {
+      try { results = await search(variant, bb, 6); } catch (e) {
+        console.warn(`[suggestions] ${name} failed for "${variant}": ${e.response?.status || ''} ${e.message}`);
+      }
+      if (results.length) break;
+    }
+    if (results.length) break;
   }
   const seen = new Set();
   const labels = [];

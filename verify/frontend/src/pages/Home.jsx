@@ -22,6 +22,7 @@ const Home = () => {
     const [ address, setAddress ] = useState('')
     const [ nearbyAddress, setNearbyAddress ] = useState('') // address confirmed by picking a suggestion
     const [ suggestions, setSuggestions ] = useState([])
+    const [ noMatch, setNoMatch ] = useState(false)
     const [ samples, setSamples ] = useState([])
     const [ issues, setIssues ] = useState([])
     const [ report, setReport ] = useState(null)
@@ -49,25 +50,36 @@ const Home = () => {
     const onAddressChange = (value) => {
         setAddress(value)
         setNearbyAddress('')
+        setNoMatch(false)
         clearTimeout(timer.current)
         if (value.trim().length < 3) { setSuggestions([]); return }
         timer.current = setTimeout(async () => {
             const id = ++latest.current
             try {
                 const r = await axios.get(`${API}/maps/get-suggestions`, { params: { input: value }, headers: authHeaders('user') })
-                if (latest.current === id) setSuggestions(r.data)
-            } catch (e) { if (latest.current === id) setSuggestions([]) }
+                if (latest.current === id) { setSuggestions(r.data); setNoMatch(r.data.length === 0) }
+            } catch (e) { if (latest.current === id) { setSuggestions([]); setNoMatch(false) } }
         }, 400)
     }
     useEffect(() => () => clearTimeout(timer.current), [])
 
-    const pickSuggestion = (s) => { setAddress(s); setNearbyAddress(s); setSuggestions([]) }
+    const pickSuggestion = (s) => { setAddress(s); setNearbyAddress(s); setSuggestions([]); setNoMatch(false) }
+
+    // a location that is guaranteed to be inside the covered area (handy for testing)
+    const fillDemoAddress = () => {
+        if (!center) return
+        const v = `${center[ 0 ].toFixed(4)},${center[ 1 ].toFixed(4)}`
+        setAddress(v); setNearbyAddress(v); setSuggestions([]); setNoMatch(false)
+    }
 
     const canEstimate = (description.trim().length >= 5 || issueKey) && address.trim().length >= 3
 
     async function getEstimate(key = issueKey) {
         setError(''); setLoading(true)
         try {
+            // check the address first so a typo is reported here and not after the price is shown
+            await axios.get(`${API}/maps/get-coordinates`, { params: { address }, headers: authHeaders('user') })
+            setNearbyAddress(address)
             const r = await axios.post(`${API}/diagnosis`, { description, issueKey: key || undefined }, { headers: authHeaders('user') })
             setReport(r.data)
             setChosenKey(key || '')
@@ -154,6 +166,13 @@ const Home = () => {
                                 </div>
                             )}
                         </div>
+
+                        {noMatch && suggestions.length === 0 && (
+                            <p className='text-xs text-amber-700 mt-1'>No matching place in the service area. Try fewer words (e.g. &quot;Egmore&quot;).</p>
+                        )}
+                        {center && (
+                            <button type='button' onClick={fillDemoAddress} className='text-xs underline text-sky-700 mt-1'>Use a demo location inside the service area</button>
+                        )}
 
                         {nearby && (
                             <p className={`text-sm mt-2 ${nearby.count ? 'text-sky-800' : 'text-amber-700'}`}>
